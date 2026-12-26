@@ -133,13 +133,10 @@ create_bd_cell -type ip -vlnv lightside-instruments.com:ip:traffic_generator_gmi
 create_bd_cell -type ip -vlnv lightside-instruments.com:ip:traffic_analyzer_gmii:1.0 traffic_analyzer_gmii_0
 create_bd_cell -type ip -vlnv lightside-instruments.com:ip:rtclock:1.0 rtclock_0
 
-# Add the AXI Ethernet Subsystem cores
-create_bd_cell -type ip -vlnv xilinx.com:ip:axi_ethernet axi_ethernet_0
-create_bd_cell -type ip -vlnv xilinx.com:ip:axi_ethernet axi_ethernet_1
-#create_bd_cell -type ip -vlnv xilinx.com:ip:axi_ethernet axi_ethernet_2
-#create_bd_cell -type ip -vlnv xilinx.com:ip:axi_ethernet axi_ethernet_3
-create_bd_cell -type ip -vlnv xilinx.com:ip:axi_ethernet axi_ethernet_4
-#create_bd_cell -type ip -vlnv xilinx.com:ip:axi_ethernet axi_ethernet_5
+# Open-source fixed-speed GMII MACs. Keep the original instance names.
+foreach port {0 1 4} {
+    create_bd_cell -type ip -vlnv lightside-instruments.com:ip:axi_ethernet_mac:1.0 axi_ethernet_$port
+}
 
 # Add the AXI DMAs
 create_bd_cell -type ip -vlnv xilinx.com:ip:axi_dma axi_ethernet_0_dma
@@ -148,48 +145,6 @@ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_dma axi_ethernet_1_dma
 #create_bd_cell -type ip -vlnv xilinx.com:ip:axi_dma axi_ethernet_3_dma
 create_bd_cell -type ip -vlnv xilinx.com:ip:axi_dma axi_ethernet_4_dma
 #create_bd_cell -type ip -vlnv xilinx.com:ip:axi_dma axi_ethernet_5_dma
-
-# Port 0 configuration
-set_property -dict [list CONFIG.Include_IO {false} \
-CONFIG.TXCSUM {Full} \
-CONFIG.RXCSUM {Full} \
-CONFIG.Frame_Filter {false} \
-CONFIG.axisclkrate {100}] [get_bd_cells axi_ethernet_0]
-
-# Port 1 configuration
-set_property -dict [list CONFIG.Include_IO {false} \
-CONFIG.TXCSUM {Full} \
-CONFIG.RXCSUM {Full} \
-CONFIG.Frame_Filter {false} \
-CONFIG.axisclkrate {100}] [get_bd_cells axi_ethernet_1]
-
-# Port 2 configuration
-#set_property -dict [list CONFIG.Include_IO {false} \
-#CONFIG.TXCSUM {Full} \
-#CONFIG.RXCSUM {Full} \
-#CONFIG.Frame_Filter {false} \
-#CONFIG.axisclkrate {100}] [get_bd_cells axi_ethernet_2]
-
-# Port 3 configuration
-#set_property -dict [list CONFIG.Include_IO {false} \
-#CONFIG.TXCSUM {Full} \
-#CONFIG.RXCSUM {Full} \
-#CONFIG.Frame_Filter {false} \
-#CONFIG.axisclkrate {100}] [get_bd_cells axi_ethernet_3]
-
-# Port 4 configuration
-set_property -dict [list CONFIG.Include_IO {false} \
-CONFIG.TXCSUM {Full} \
-CONFIG.RXCSUM {Full} \
-CONFIG.Frame_Filter {false} \
-CONFIG.axisclkrate {100}] [get_bd_cells axi_ethernet_4]
-
-# Port 5 configuration
-#set_property -dict [list CONFIG.Include_IO {false} \
-#CONFIG.TXCSUM {Full} \
-#CONFIG.RXCSUM {Full} \
-#CONFIG.Frame_Filter {false} \
-#CONFIG.axisclkrate {100}] [get_bd_cells axi_ethernet_5]
 
 # DMA configuration
 set_property -dict [list CONFIG.c_sg_length_width {16} \
@@ -426,12 +381,6 @@ connect_bd_net [get_bd_pins eth_pcs_pma_shared/clk125_out] [get_bd_pins axi_ethe
 connect_bd_net [get_bd_pins eth_pcs_pma_shared/clk125_out] [get_bd_pins axi_ethernet_4/gtx_clk]
 #connect_bd_net [get_bd_pins eth_pcs_pma_shared/clk125_out] [get_bd_pins axi_ethernet_5/gtx_clk]
 
-connect_bd_net [get_bd_pins zynq_ultra_ps_e_0/pl_clk0] [get_bd_pins axi_ethernet_0/s_axi_lite_clk]
-connect_bd_net [get_bd_pins zynq_ultra_ps_e_0/pl_clk0] [get_bd_pins axi_ethernet_1/s_axi_lite_clk]
-#connect_bd_net [get_bd_pins zynq_ultra_ps_e_0/pl_clk0] [get_bd_pins axi_ethernet_2/s_axi_lite_clk]
-#connect_bd_net [get_bd_pins zynq_ultra_ps_e_0/pl_clk0] [get_bd_pins axi_ethernet_3/s_axi_lite_clk]
-connect_bd_net [get_bd_pins zynq_ultra_ps_e_0/pl_clk0] [get_bd_pins axi_ethernet_4/s_axi_lite_clk]
-#connect_bd_net [get_bd_pins zynq_ultra_ps_e_0/pl_clk0] [get_bd_pins axi_ethernet_5/s_axi_lite_clk]
 
 connect_bd_net [get_bd_pins eth_pcs_pma_shared/clk125_out] [get_bd_pins traffic_generator_gmii_0/clk]
 connect_bd_net [get_bd_pins eth_pcs_pma_shared/clk125_out] [get_bd_pins traffic_generator_gmii_1/clk]
@@ -748,15 +697,15 @@ connect_bd_net [get_bd_pins axi_ethernet_4_dma/s2mm_introut] [get_bd_pins xlconc
 
 # Automation for the S_AXI interfaces of the AXI Ethernet ports
 apply_bd_automation -rule xilinx.com:bd_rule:axi4 -config { Clk_master {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_slave {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_xbar {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Master {/zynq_ultra_ps_e_0/M_AXI_HPM0_FPD} Slave {/axi_ethernet_0/s_axi} intc_ip {New AXI Interconnect} master_apm {0}}  [get_bd_intf_pins axi_ethernet_0/s_axi]
-set_property range 256K [get_bd_addr_segs {zynq_ultra_ps_e_0/Data/SEG_axi_ethernet_0_Reg0}]
+set_property range 256K [get_bd_addr_segs {zynq_ultra_ps_e_0/Data/SEG_axi_ethernet_0_*}]
 apply_bd_automation -rule xilinx.com:bd_rule:axi4 -config { Clk_master {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_slave {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_xbar {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Master {/zynq_ultra_ps_e_0/M_AXI_HPM0_FPD} Slave {/axi_ethernet_1/s_axi} intc_ip {New AXI Interconnect} master_apm {0}}  [get_bd_intf_pins axi_ethernet_1/s_axi]
-set_property range 256K [get_bd_addr_segs {zynq_ultra_ps_e_0/Data/SEG_axi_ethernet_1_Reg0}]
+set_property range 256K [get_bd_addr_segs {zynq_ultra_ps_e_0/Data/SEG_axi_ethernet_1_*}]
 #apply_bd_automation -rule xilinx.com:bd_rule:axi4 -config { Clk_master {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_slave {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_xbar {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Master {/zynq_ultra_ps_e_0/M_AXI_HPM0_FPD} Slave {/axi_ethernet_2/s_axi} intc_ip {New AXI Interconnect} master_apm {0}}  [get_bd_intf_pins axi_ethernet_2/s_axi]
 #set_property range 256K [get_bd_addr_segs {zynq_ultra_ps_e_0/Data/SEG_axi_ethernet_2_Reg0}]
 #apply_bd_automation -rule xilinx.com:bd_rule:axi4 -config { Clk_master {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_slave {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_xbar {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Master {/zynq_ultra_ps_e_0/M_AXI_HPM0_FPD} Slave {/axi_ethernet_3/s_axi} intc_ip {New AXI Interconnect} master_apm {0}}  [get_bd_intf_pins axi_ethernet_3/s_axi]
 #set_property range 256K [get_bd_addr_segs {zynq_ultra_ps_e_0/Data/SEG_axi_ethernet_3_Reg0}]
 apply_bd_automation -rule xilinx.com:bd_rule:axi4 -config { Clk_master {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_slave {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_xbar {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Master {/zynq_ultra_ps_e_0/M_AXI_HPM0_FPD} Slave {/axi_ethernet_4/s_axi} intc_ip {New AXI Interconnect} master_apm {0}}  [get_bd_intf_pins axi_ethernet_4/s_axi]
-set_property range 256K [get_bd_addr_segs {zynq_ultra_ps_e_0/Data/SEG_axi_ethernet_4_Reg0}]
+set_property range 256K [get_bd_addr_segs {zynq_ultra_ps_e_0/Data/SEG_axi_ethernet_4_*}]
 #apply_bd_automation -rule xilinx.com:bd_rule:axi4 -config { Clk_master {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_slave {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_xbar {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Master {/zynq_ultra_ps_e_0/M_AXI_HPM0_FPD} Slave {/axi_ethernet_5/s_axi} intc_ip {New AXI Interconnect} master_apm {0}}  [get_bd_intf_pins axi_ethernet_5/s_axi]
 #set_property range 256K [get_bd_addr_segs {zynq_ultra_ps_e_0/Data/SEG_axi_ethernet_5_Reg0}]
 #apply_bd_automation -rule xilinx.com:bd_rule:axi4 -config { Clk_master {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_slave {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Clk_xbar {/zynq_ultra_ps_e_0/pl_clk0 (99 MHz)} Master {/zynq_ultra_ps_e_0/M_AXI_HPM0_FPD} Slave {/rate_limiter_2/s_axi} intc_ip {New AXI Interconnect} master_apm {0}}  [get_bd_intf_pins rate_limiter_2/s_axi]

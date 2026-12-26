@@ -7,6 +7,13 @@ Files: *
 Copyright: 2019-2020 Lightside Instruments AS
 License: GPL-3+
 
+Files: lib/hw/lsi/cores/axi_ethernet_mac/hdl/vendor/*
+       lib/hw/lsi/cores/axi_ethernet_mac/constraints/axis_async_fifo.tcl
+Copyright: 2014-2023 Alex Forencich
+License: MIT
+Comment: See lib/hw/lsi/cores/axi_ethernet_mac/README.md for the upstream
+         revision and local changes.
+
 Files: systems/ethernet96/*
 Copyright: 2019 Opsero Electronic Design Inc.
 License: MIT

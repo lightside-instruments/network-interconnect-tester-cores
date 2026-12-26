@@ -1,0 +1,8 @@
+/.Xil/
+/synth/
+/component.xml
+/ip_user_files/
+/xgui/
+/vivado*.jou
+/vivado*.log
+/mac_*.rpt

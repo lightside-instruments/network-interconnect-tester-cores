@@ -24,12 +24,19 @@ vivado -mode batch -source gmii_mux.tcl
 cd ${top_dir}/lib/hw/lsi/cores/gig_ethernet_pcs_pma_shared
 vivado -mode batch -source gig_ethernet_pcs_pma_shared.tcl
 
+cd ${top_dir}/lib/hw/lsi/cores/axi_ethernet_mac
+vivado -mode batch -source axi_ethernet_mac.tcl
+
 #2. Build system
 cd ${top_dir}/systems/spark
 vivado -mode batch -source build.tcl -tclargs $board_ver
 
 vivado -mode batch -source simulate.tcl
-! grep -R 'Too few frames received at eth1' spark/spark.sim/sim_1/behav/xsim/simulate.log
+simlog=spark/spark.sim/sim_1/behav/xsim/simulate.log
+if ! grep -q 'SPARK_RX_PASS' "$simlog"; then
+    echo "Spark RX counter test failed or did not finish" >&2
+    exit 1
+fi
 
 vivado -mode batch -source bitstream.tcl
 

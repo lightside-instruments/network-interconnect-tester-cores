@@ -1,4 +1,22 @@
+/* The DMA belongs to axienet, not the generic DMA engine driver. */
+&axi_ethernet_0_dma {
+    compatible = "xlnx,eth-dma";
+    xlnx,addrwidth = /bits/ 8 <32>;
+    xlnx,include-dre;
+};
+
 &axi_ethernet_0 {
+    compatible = "lsi,axi-ethernet-mac-1.0", "xlnx,axi-ethernet-1.00.a";
+    device_type = "network";
+    axistream-connected = <&axi_ethernet_0_dma>;
+    axistream-control-connected = <&axi_ethernet_0_dma>;
+    clock-frequency = <100000000>;
+    clock-names = "s_axi_lite_clk", "axis_clk";
+    clocks = <&zynqmp_clk 71>, <&zynqmp_clk 71>;
+    xlnx,phy-type = <1>;
+    xlnx,rxmem = <1522>;
+    xlnx,txcsum = <0>;
+    xlnx,rxcsum = <0>;
     local-mac-address = [70 b3 d5 ec 20 00];
     phy-handle = <&phy0>;
     xlnx,has-mdio = <0x1>;
@@ -14,7 +32,25 @@
     };
 };
 
+/* The DMA belongs to axienet, not the generic DMA engine driver. */
+&axi_ethernet_1_dma {
+    compatible = "xlnx,eth-dma";
+    xlnx,addrwidth = /bits/ 8 <32>;
+    xlnx,include-dre;
+};
+
 &axi_ethernet_1 {
+    compatible = "lsi,axi-ethernet-mac-1.0", "xlnx,axi-ethernet-1.00.a";
+    device_type = "network";
+    axistream-connected = <&axi_ethernet_1_dma>;
+    axistream-control-connected = <&axi_ethernet_1_dma>;
+    clock-frequency = <100000000>;
+    clock-names = "s_axi_lite_clk", "axis_clk";
+    clocks = <&zynqmp_clk 71>, <&zynqmp_clk 71>;
+    xlnx,phy-type = <1>;
+    xlnx,rxmem = <1522>;
+    xlnx,txcsum = <0>;
+    xlnx,rxcsum = <0>;
     local-mac-address = [70 b3 d5 ec 20 01];
     phy-handle = <&phy1>;
     xlnx,has-mdio = <0x1>;
@@ -73,7 +109,25 @@
     };
 };
 */
+/* The DMA belongs to axienet, not the generic DMA engine driver. */
+&axi_ethernet_4_dma {
+    compatible = "xlnx,eth-dma";
+    xlnx,addrwidth = /bits/ 8 <32>;
+    xlnx,include-dre;
+};
+
 &axi_ethernet_4 {
+    compatible = "lsi,axi-ethernet-mac-1.0", "xlnx,axi-ethernet-1.00.a";
+    device_type = "network";
+    axistream-connected = <&axi_ethernet_4_dma>;
+    axistream-control-connected = <&axi_ethernet_4_dma>;
+    clock-frequency = <100000000>;
+    clock-names = "s_axi_lite_clk", "axis_clk";
+    clocks = <&zynqmp_clk 71>, <&zynqmp_clk 71>;
+    xlnx,phy-type = <1>;
+    xlnx,rxmem = <1522>;
+    xlnx,txcsum = <0>;
+    xlnx,rxcsum = <0>;
     local-mac-address = [70 b3 d5 ec 20 04];
     phy-handle = <&phy4>;
     xlnx,has-mdio = <0x1>;

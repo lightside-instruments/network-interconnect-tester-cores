@@ -61,10 +61,6 @@ if {[string equal [get_filesets -quiet sources_1] ""]} {
   create_fileset -srcset sources_1
 }
 
-# Set 'sources_1' fileset properties
-set obj [get_filesets sources_1]
-set_property "top" "${design_name}_wrapper" $obj
-
 # Create 'constrs_1' fileset (if not found)
 if {[string equal [get_filesets -quiet constrs_1] ""]} {
   create_fileset -constrset constrs_1
@@ -93,10 +89,6 @@ if {[string equal [get_filesets -quiet sim_1] ""]} {
 # Set 'sim_1' fileset object
 set obj [get_filesets sim_1]
 # Empty (no sources present)
-
-# Set 'sim_1' fileset properties
-set obj [get_filesets sim_1]
-set_property "top" "${design_name}_wrapper" $obj
 
 # Create 'synth_1' run (if not found)
 if {[string equal [get_runs -quiet synth_1] ""]} {
@@ -136,6 +128,7 @@ source $origin_dir/design.tcl
 make_wrapper -files [get_files *${design_name}.bd] -top
 add_files -norecurse ${design_name}/${design_name}.srcs/sources_1/bd/${design_name}/hdl/${design_name}_wrapper.v
 
+set_property top ${design_name}_wrapper [get_filesets sources_1]
 # Update the compile order
 update_compile_order -fileset sources_1
 update_compile_order -fileset sim_1

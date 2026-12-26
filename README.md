@@ -4,7 +4,8 @@ instruments conforming to https://datatracker.ietf.org/doc/draft-ietf-bmwg-netwo
 in hardware.
 
 # Directory structure
-lib/hw/cores/lsi/*: Contains HDL (Verilog) source implementing the IP cores part of the network interconnect device tester design
+The hardware cores live under `lib/hw/lsi/cores/`. See the [AXI Ethernet MAC](lib/hw/lsi/cores/axi_ethernet_mac/README.md) and [Spark integration](systems/spark/openmac/README.md) for packaging and test instructions.
+
 lib/sw/cores/lsi/*: Contains software source implementing the YANG modules part of the network interconnect device tester design as netconfd loadable modules (SILs)
 
 systems/*: Contains example projects for supported open-source hardware and virtual (cocotb/iverilog simulation)

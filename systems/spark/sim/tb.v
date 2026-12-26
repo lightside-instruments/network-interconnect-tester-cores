@@ -206,7 +206,7 @@ endtask
     axi_read(axi_ethernet_0_address+32'h00000294, read_data_64[63:32]);
     $display("Read RX Good Frames counter pg051 reg (%x)", read_data_64);
 
-    if(read_data_64 < 2) begin
+    if ((^read_data_64 === 1'bx) || read_data_64 < 2) begin
       $error("Too few frames received at eth0");
     end
 
@@ -216,8 +216,10 @@ endtask
     axi_read(axi_ethernet_0_address+32'h00000290, read_data_again_64[31:0]);
     axi_read(axi_ethernet_0_address+32'h00000294, read_data_again_64[63:32]);
 
-     if(read_data_again_64 != read_data_64) begin
+     if(read_data_again_64 !== read_data_64) begin
       $error("No new frames expected");
+     end else if (read_data_64 >= 2) begin
+       $display("SPARK_RX_PASS");
      end
 
     // Read TX Good Frames counter pg051

@@ -1,3 +1,16 @@
+network-interconnect-tester-cores (0.66) trixie; urgency=medium
+
+  * Add a reusable 1 Gb/s GMII MAC with AXI DMA streams, AXI-Lite
+    registers and Clause 22 MDIO using Alex Forencich's verilog-ethernet.
+  * Replace the evaluation-licensed Tri-Mode Ethernet MAC on Spark ports
+    0, 1 and 4. Keep the existing DMA and PCS/PMA connections and configure
+    the Linux axienet driver for software checksums.
+  * Add MAC loopback, backpressure, frame validation, MDIO and register
+    tests, plus Spark wiring and device-tree checks. Require an explicit
+    receive-counter pass in the Spark simulation before implementation.
+
+ -- Vladimir Vassilev <vladimir@lightside-instruments.com>  Sat, 26 Dec 2026 14:08:00 +0100
+
 network-interconnect-tester-cores (0.65) trixie; urgency=medium
 
   * Added 1000base-x cores for softcore implementation that can be instantiated at any frequency
