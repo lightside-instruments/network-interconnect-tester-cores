@@ -56,8 +56,12 @@
 
 #ifdef XPAR_XAXIETHERNET_NUM_INSTANCES
 #include "xaxiethernet.h"
-#else
+#elif defined(XPAR_XEMACPS_NUM_INSTANCES)
 #include "xemacps.h"
+#elif defined(XPAR_AXI_ETHERNET_0_BASEADDR) && defined(XPAR_AXI_ETHERNET_1_BASEADDR) && defined(XPAR_AXI_ETHERNET_4_BASEADDR)
+#define SPARK_OPEN_MAC
+#else
+#error "Unsupported Spark Ethernet configuration"
 #endif
 
 /************************** Constant Definitions *****************************/
@@ -156,6 +160,7 @@
 
 /************************** Variable Definitions *****************************/
 
+#ifndef SPARK_OPEN_MAC
 // External PHY addresses on 96B Quad Ethernet Mezzanine
 const u16 extphyaddr[4] = {0x1,0x3,0xC,0xF};
 // SGMII PHY addresses determined in Vivado design
@@ -186,6 +191,7 @@ XEmacPs_Config* Mac_ConfigTable = XEmacPs_ConfigTable;
 #define MAC_NUM_INSTANCES XPAR_XEMACPS_NUM_INSTANCES
 #define MDIO_CLK_DIVISOR 7
 #endif
+#endif
 
 #ifdef XFSBL_BS
 u32 XFsbl_HookBeforeBSDownload(void )
@@ -213,6 +219,33 @@ u32 XFsbl_HookAfterBSDownload(void )
 }
 #endif
 
+#ifdef SPARK_OPEN_MAC
+/* Each active Spark port has a separate MDIO bus with its PCS at address 1. */
+#define SPARK_MDIO_CFG      0x500U
+#define SPARK_MDIO_CTRL     0x504U
+#define SPARK_MDIO_DATA     0x508U
+#define SPARK_MDIO_READY    (1U << 7)
+#define SPARK_MDIO_START    (1U << 11)
+#define SPARK_MDIO_WRITE    (1U << 14)
+
+static void SparkConfigurePcs(u32 base)
+{
+	u32 timeout;
+
+	/* Enable MDC with divider 19 for a 100 MHz AXI clock. */
+	XFsbl_Out32(base + SPARK_MDIO_CFG, (1U << 6) | 19U);
+	XFsbl_Out32(base + SPARK_MDIO_DATA, IEEE_CTRL_DUPLEX_MASK |
+		    IEEE_CTRL_SPEED_MSB_MASK | IEEE_CTRL_UNIDIRECTIONAL_MASK);
+	XFsbl_Out32(base + SPARK_MDIO_CTRL, (1U << 24) | (PHY_CTRL_REG << 16) |
+		    SPARK_MDIO_WRITE | SPARK_MDIO_START);
+	for (timeout = 0; timeout < 1000U; timeout++) {
+		if (XFsbl_In32(base + SPARK_MDIO_CTRL) & SPARK_MDIO_READY)
+			return;
+		usleep(1);
+	}
+	XFsbl_Printf(DEBUG_PRINT_ALWAYS, "Spark MDIO timeout at 0x%x\r\n", base);
+}
+#else
 /* Extended Read function for PHY registers above 0x001F */
 static void PhyReadExtended(MacType *macp, u16 phy_addr, u16 reg, u16 *pvalue)
 {
@@ -269,6 +302,7 @@ static void init_dp83867_phy(MacType *macp, u32 phy_addr)
 	// Disable RGMII
 	PhyWriteExtended(macp, phy_addr, TI_PHY_RGMIICTL, 0x0);
 }
+#endif
 
 /*
  * ps_gpio_set: Set PS GPIO output(s)
@@ -309,6 +343,16 @@ unsigned ps_gpio_set(u32 bank,u32 mask,u32 value)
 u32 XFsbl_HookBeforeHandoff(u32 EarlyHandoff)
 {
 	u32 Status = XFSBL_SUCCESS;
+#ifdef SPARK_OPEN_MAC
+	/* Spark clocks are internal. PL_RESETN1 resets the shared PCS logic. */
+	ps_gpio_set(5, GPIO_PL_RESETN1_MASK, 0U);
+	usleep(10000);
+	ps_gpio_set(5, GPIO_PL_RESETN1_MASK, GPIO_PL_RESETN1_MASK);
+	usleep(1000000);
+	SparkConfigurePcs(XPAR_AXI_ETHERNET_0_BASEADDR);
+	SparkConfigurePcs(XPAR_AXI_ETHERNET_1_BASEADDR);
+	SparkConfigurePcs(XPAR_AXI_ETHERNET_4_BASEADDR);
+#else
 
 	/**
 	 * Add the code here
@@ -482,6 +526,7 @@ u32 XFsbl_HookBeforeHandoff(u32 EarlyHandoff)
 	control &= ~TI_PHY_CFG2_SGMII_AUTONEGEN;
 	Generic_PhyWrite(&mac_with_mdio, extphyaddr[3], TI_PHY_CFGR2, control);
 	XFsbl_Printf(DEBUG_PRINT_ALWAYS,"Complete.\n\r");
+#endif
 #endif
 	return Status;
 }

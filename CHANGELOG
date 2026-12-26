@@ -1,3 +1,13 @@
+network-interconnect-tester-cores (0.67) trixie; urgency=medium
+
+  * Enable U-Boot networking and network commands on Spark when the
+    generated PetaLinux configuration disables them for the LSI MAC.
+  * Initialize the Spark PCS blocks on ports 0, 1 and 4 through the
+    LSI MAC's MDIO registers in the FSBL. Bound the wait for completion
+    and remove the dependency on Xilinx Ethernet drivers for this design.
+
+ -- Vladimir Vassilev <vladimir@lightside-instruments.com>  Sat, 26 Dec 2026 20:40:06 +0100
+
 network-interconnect-tester-cores (0.66) trixie; urgency=medium
 
   * Add a reusable 1 Gb/s GMII MAC with AXI DMA streams, AXI-Lite
