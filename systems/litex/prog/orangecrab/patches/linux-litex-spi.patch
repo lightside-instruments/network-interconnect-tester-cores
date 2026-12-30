@@ -1,0 +1,135 @@
+diff --git a/drivers/spi/Kconfig b/drivers/spi/Kconfig
+--- a/drivers/spi/Kconfig
++++ b/drivers/spi/Kconfig
+@@ -490,6 +490,13 @@
+ 	  This enables support for the SPI master controller in the J-Core
+ 	  synthesizable, open source SoC.
+ 
++config SPI_LITEX
++	tristate "LiteX SPI master"
++	depends on OF && HAS_IOMEM
++	help
++	  Enable the LiteX fixed-clock, mode 0 SPI master used by
++	  orangecrab4pi for its ethernet4pizero adapter.
++
+ config SPI_LM70_LLP
+ 	tristate "Parallel port adapter for LM70 eval board (DEVELOPMENT)"
+ 	depends on PARPORT
+diff --git a/drivers/spi/Makefile b/drivers/spi/Makefile
+--- a/drivers/spi/Makefile
++++ b/drivers/spi/Makefile
+@@ -68,6 +68,7 @@
+ obj-$(CONFIG_SPI_INTEL_PLATFORM)	+= spi-intel-platform.o
+ obj-$(CONFIG_SPI_LANTIQ_SSC)		+= spi-lantiq-ssc.o
+ obj-$(CONFIG_SPI_JCORE)			+= spi-jcore.o
++obj-$(CONFIG_SPI_LITEX)		+= spi-litex.o
+ obj-$(CONFIG_SPI_LM70_LLP)		+= spi-lm70llp.o
+ obj-$(CONFIG_SPI_LP8841_RTC)		+= spi-lp8841-rtc.o
+ obj-$(CONFIG_SPI_MESON_SPICC)		+= spi-meson-spicc.o
+diff --git a/drivers/spi/spi-litex.c b/drivers/spi/spi-litex.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/spi/spi-litex.c
+@@ -0,0 +1,102 @@
++// SPDX-License-Identifier: GPL-2.0
++#include <linux/bitops.h>
++#include <linux/iopoll.h>
++#include <linux/litex.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/spi/spi.h>
++
++#define LITEX_SPI_CONTROL	0x00
++#define LITEX_SPI_STATUS	0x04
++#define LITEX_SPI_MOSI		0x08
++#define LITEX_SPI_MISO		0x0c
++#define LITEX_SPI_CS		0x10
++
++#define LITEX_SPI_START		BIT(0)
++#define LITEX_SPI_DONE		BIT(0)
++#define LITEX_SPI_CS_MANUAL	BIT(16)
++#define LITEX_SPI_CS_SELECT	BIT(0)
++#define LITEX_SPI_8_BITS	(8 << 8)
++#define LITEX_SPI_SPEED_HZ	10000000
++
++static void litex_spi_set_cs(struct spi_device *spi, bool inactive)
++{
++	void __iomem *base = spi_controller_get_devdata(spi->controller);
++
++	litex_write32(base + LITEX_SPI_CS, LITEX_SPI_CS_MANUAL |
++		      (inactive ? 0 : LITEX_SPI_CS_SELECT));
++}
++
++static int litex_spi_transfer_one(struct spi_controller *ctlr,
++				  struct spi_device *spi,
++				  struct spi_transfer *transfer)
++{
++	void __iomem *base = spi_controller_get_devdata(ctlr);
++	const u8 *tx = transfer->tx_buf;
++	u8 *rx = transfer->rx_buf;
++	unsigned int i;
++	u8 status;
++	int ret;
++
++	for (i = 0; i < transfer->len; i++) {
++		litex_write8(base + LITEX_SPI_MOSI, tx ? tx[i] : 0);
++		litex_write32(base + LITEX_SPI_CONTROL,
++			      LITEX_SPI_8_BITS | LITEX_SPI_START);
++		ret = read_poll_timeout_atomic(litex_read8, status,
++					       status & LITEX_SPI_DONE, 0, 100, false,
++					       base + LITEX_SPI_STATUS);
++		if (ret)
++			return ret;
++		if (rx)
++			rx[i] = litex_read8(base + LITEX_SPI_MISO);
++	}
++
++	transfer->effective_speed_hz = LITEX_SPI_SPEED_HZ;
++	return 0;
++}
++
++static int litex_spi_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct spi_controller *ctlr;
++	void __iomem *base;
++
++	ctlr = devm_spi_alloc_master(dev, 0);
++	if (!ctlr)
++		return -ENOMEM;
++
++	base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(base))
++		return PTR_ERR(base);
++	spi_controller_set_devdata(ctlr, base);
++
++	ctlr->dev.of_node = dev->of_node;
++	ctlr->bits_per_word_mask = SPI_BPW_MASK(8);
++	ctlr->num_chipselect = 1;
++	ctlr->min_speed_hz = LITEX_SPI_SPEED_HZ;
++	ctlr->max_speed_hz = LITEX_SPI_SPEED_HZ;
++	ctlr->set_cs = litex_spi_set_cs;
++	ctlr->transfer_one = litex_spi_transfer_one;
++
++	litex_write32(base + LITEX_SPI_CS, LITEX_SPI_CS_MANUAL);
++	return devm_spi_register_controller(dev, ctlr);
++}
++
++static const struct of_device_id litex_spi_of_match[] = {
++	{ .compatible = "litex,spi-master" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, litex_spi_of_match);
++
++static struct platform_driver litex_spi_driver = {
++	.probe = litex_spi_probe,
++	.driver = {
++		.name = "litex-spi-master",
++		.of_match_table = litex_spi_of_match,
++	},
++};
++module_platform_driver(litex_spi_driver);
++
++MODULE_DESCRIPTION("LiteX fixed-clock SPI master driver");
++MODULE_LICENSE("GPL");

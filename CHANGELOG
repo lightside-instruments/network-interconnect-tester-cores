@@ -1,3 +1,16 @@
+network-interconnect-tester-cores (0.65-orangecrab-debian-eth0-3) UNRELEASED; urgency=medium
+
+  * Add orangecrab4pi 1.2 support for the ethernet4pizero SPI adapter as eth2
+    and route tester TX and RX through spark4pi when selected.
+  * Record the seed 4 route for the combined ECP5-85F build and document
+    the pin assignments, Linux SPI driver, and SD image setup.
+  * Prepare a Debian 13 RISC-V SD image with the yuma123 NETCONF Server on
+    port 830, shared OpenSSH, and support for additional server instances.
+  * Provision NETCONF accounts without site credentials in the release
+    image. Generate SSH host keys on first boot.
+
+ -- Vladimir Vassilev <vladimir@lightside-instruments.com>  Wed, 30 Dec 2026 22:58:08 +0100
+
 network-interconnect-tester-cores (0.65-orangecrab-debian-eth0-2) trixie; urgency=medium
 
   * Added the OrangeCrab 85F Debian 13 target with 128 MiB DDR3, SD boot,

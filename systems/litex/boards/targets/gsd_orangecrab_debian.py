@@ -52,6 +52,10 @@ def main():
     parser.add_target_argument("--sys-clk-freq", type=float, default=40e6)
     parser.add_target_argument("--with-network-tester", action="store_true",
                                help="Share external serial GPIO between Debian Ethernet and the tester")
+    parser.add_target_argument("--with-ethernet4pizero", action="store_true",
+                               help="Add ethernet4pizero on the orangecrab4pi 1.2 header")
+    parser.add_target_argument("--with-spark4pi", action="store_true",
+                               help="Route tester TX/RX through spark4pi PORT1/PORT2")
     network_tester_cores_add_arguments(parser)
     parser.set_defaults(network_tester_mode="serial_external")
     args = parser.parse_args()
@@ -61,6 +65,11 @@ def main():
         parser.error("Use external DDR3; integrated main RAM must remain disabled")
     network_options = {}
     shared_gmii = args.with_network_tester and args.network_tester_mode == "serial_external"
+    if (args.with_ethernet4pizero or args.with_spark4pi) and (not shared_gmii or
+            args.network_tester_serial_tx_pin or args.network_tester_serial_rx_pin):
+        parser.error("ethernet4pizero and spark4pi require the default external GPIO network tester")
+    if args.with_ethernet4pizero and args.sys_clk_freq != 40e6:
+        parser.error("--with-ethernet4pizero requires a 40 MHz system clock")
     BaseSoC = DebianSoC
     if args.with_network_tester:
         from boards.targets.gsd_orangecrab import BaseSoC as NetworkTesterSoC
@@ -81,10 +90,13 @@ def main():
                 "sdram": 7,
                 "crg": 8,
                 **({"ethmac": 9, "ethphy": 10} if shared_gmii else {}),
+                **({"ethernet_spi": 11} if args.with_ethernet4pizero else {}),
             }
 
         network_options = dict(
             shared_gmii=shared_gmii,
+            orangecrab4pi=args.with_ethernet4pizero,
+            with_spark4pi=args.with_spark4pi,
             network_tester_mode=args.network_tester_mode,
             network_tester_serial_tx_pin=args.network_tester_serial_tx_pin,
             network_tester_serial_rx_pin=args.network_tester_serial_rx_pin,
@@ -100,6 +112,10 @@ def main():
         soc.ethphy = GMIIMux(soc.platform, crg.pcs_1000basex_0,
                             crg.traffic_generator_gmii_0, crg.traffic_analyzer_gmii_0)
         soc.add_ethernet(phy=soc.ethphy, phy_cd="gmii", with_timing_constraints=False)
+    if args.with_ethernet4pizero:
+        from gateware.ethernet4pizero import add_ethernet4pizero
+
+        add_ethernet4pizero(soc)
     builder = Builder(soc, **parser.builder_argdict)
     if args.build:
         builder.build(**parser.toolchain_argdict)
@@ -113,6 +129,10 @@ def main():
         dts = generate_dts(dts_csr, initrd="disabled", root_device="mmcblk0p2")
         if shared_gmii:
             dts = add_liteeth_dts(dts, csr)
+        if args.with_ethernet4pizero:
+            from gateware.ethernet4pizero import add_ethernet4pizero_dts
+
+            dts = add_ethernet4pizero_dts(dts, csr)
         (Path(builder.output_dir)/"orangecrab-debian.dts").write_text(dts)
     if args.load:
         soc.platform.create_programmer().load_bitstream(

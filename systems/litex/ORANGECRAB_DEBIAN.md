@@ -232,9 +232,28 @@ To include the configurable traffic generator, receive analyzer and fabric
     --with-network-tester --network-tester-mode serial_external
 ```
 
-Use a separate output directory, for example
-`build/orangecrab-debian-network-tester`, and run the same synthesis, routing,
-timing check and packing steps. The tester-only build passed all eight clock
+Use a separate output directory for the current `eth0` and tester design.
+After elaboration, run synthesis, routing, the timing check, and packing
+with the following commands:
+
+```bash
+cd "$OC_BUILD/gateware"
+yosys -l synthesis.log -s gsd_orangecrab.ys
+nextpnr-ecp5 --85k --package CSFBGA285 --speed 8 \
+    --json gsd_orangecrab.json --lpf gsd_orangecrab.lpf \
+    --textcfg gsd_orangecrab.config --router router2 --threads 2 --seed 4 \
+    --report timing.json > route.log 2>&1
+python "$OC_SUPPORT/check-timing.py" timing.json
+ecppack --svf gsd_orangecrab.svf gsd_orangecrab.config gsd_orangecrab.bit
+```
+
+Router2 seed 4 passed all eight clocks on a fresh build of `b13c35d`
+using OSS CAD Suite 20260420. The system clock reached 45.183 MHz against
+40.003 MHz required. Start with seed 4 and check the final timing report
+on every rebuild, since changes to the netlist or place-and-route tools
+can affect timing.
+
+The earlier tester-only build passed all eight clock
 constraints with nextpnr 0.10-39-g33e1c903 and `--router router2 --threads 2
 --seed 2`, including 44.571 MHz against 40.003 MHz for the system clock.
 The bitstream, SVF, BIOS, and CSR maps are in the
@@ -322,6 +341,80 @@ With the carrier-aware kernel and matching gateware/DTB, `eth0` reports
 synchronization. It checks the PCS status every 250 ms while the interface
 is up. Either TX source can be selected while carrier stays up. The
 existing kernel requires the carrier patch below to report these changes.
+
+### orangecrab4pi 1.2 with ethernet4pizero
+
+This Debian build requires an ECP5-85F variant. OpenOCD reports
+`0x41113043` for the 85F and `0x41111043` for the 25F. The base
+Debian `eth0` design exceeds the 25F's 24,288 logic cells.
+
+Add `--with-ethernet4pizero` to the 40 MHz external network tester
+elaboration command and use a separate output directory. This variant
+retains LiteEth and the tester and adds a 10 MHz mode-0 SPI controller
+for the ENC28J60. Set the ethernet4pizero jumpers to CS0 and INT0.
+
+| Signal | 40-pin header | FPGA ball |
+| --- | --- | --- |
+| SPI MOSI | 19 | N16 |
+| SPI MISO | 21 | N15 |
+| SPI clock | 23 | R17 |
+| CS0, active low | 24 | B9 |
+| INT0, active low | 22 | C8 |
+| LiteEth/tester serial TX, single-ended | 10 | N17 |
+| LiteEth/tester serial RX, single-ended | 18 | B8 |
+
+Use a common ground and connect the single-ended signals at 3.3 V.
+A local loopback connects header pin 10 to pin 18. The ethernet4pizero
+uses pin 29 for CLKOUT, so the variant disables the generator monitor
+outputs.
+
+Add `--with-spark4pi` to use the spark4pi Digital IO SMA ports for the
+single-ended LiteEth/tester link. With both add-ons connected, leave R5
+unpopulated on the ethernet4pizero before loading this variant. R5 is
+the 0 Ω link from ENC28J60 CLKOUT to header pin 29. Disabling the clock
+in the ENC28J60 register drives that output low.
+
+| spark4pi signal | 40-pin header | FPGA ball | FPGA function |
+| --- | --- | --- | --- |
+| PORT1 data | 11 | J2 | Serial TX |
+| PORT1 TX enable | 12 | A8 | Constant high |
+| PORT2 data | 13 | H2 | Serial RX |
+| PORT2 TX enable | 29 | B10 | Constant low |
+
+The combined `--with-ethernet4pizero --with-spark4pi` ECP5-85F build
+passed all eight clocks with OSS CAD Suite 20260420 and the routing
+command above using `--router router2 --threads 2 --seed 4`. The
+system clock reached 41.766 MHz against 40.003 MHz required.
+
+Apply `patches/linux-litex-spi.patch` along with the kernel patches
+in section 4. After copying `linux.config` and before running
+`olddefconfig`, enable the SPI controller and existing Ethernet driver
+from the Linux source tree:
+
+```bash
+git apply "$OC_SUPPORT/patches/linux-litex-spi.patch"
+scripts/config --file .config --enable SPI_LITEX --enable ENC28J60
+```
+
+Install the resulting kernel and that gateware build's DTB on the boot
+partition. Before the first boot, apply
+[the startup and console fixes in section 7c](#7c-install-the-startup-fixes-and-configure-root-authentication-offline)
+to the mounted Debian root partition and set the root password offline.
+The archived base image predates those fixes. On the orangecrab4pi it
+reached systemd but hit service startup and `/boot` mount timeouts before
+a usable serial login. An already-written card can be repaired in place
+by applying section 7c to its mounted root partition.
+
+Install the naming rule on the same root partition, using `OC_ROOTFS`
+for its mount point:
+
+```bash
+sudo install -D -m 0644 "$OC_SUPPORT/71-ethernet4pizero.rules" \
+    "$OC_ROOTFS/etc/udev/rules.d/71-ethernet4pizero.rules"
+```
+
+After boot, use `ip link show eth2` to check the ENC28J60 interface
+name and `ethtool -i eth2` to check that its driver is `enc28j60`.
 
 ## 4. Build the patched RV64 Linux kernel
 
@@ -515,6 +608,53 @@ using the board's unset clock; `-d 0` would force another password change.
 The helper contains no fixed credential. `chpasswd` stores the operator-selected
 password hash in the new rootfs's `/etc/shadow`, as on a normal Unix system.
 
+### 7d. Preinstall NETCONF and OpenSSH in the image
+
+With the Debian root filesystem still mounted, run the package provisioning
+helper on the host. The enabled RISC-V QEMU binfmt handler lets APT and the
+package configuration scripts run inside the image's root filesystem.
+
+```bash
+sudo sh "$OC_SUPPORT/provision-netconf-rootfs.sh" "$OC_ROOTFS"
+```
+
+The helper installs `netconfd` and `openssh-server` together, checks that
+both packages are configured, and checks `dpkg --audit`. APT uses the
+host's clock and memory during this step. The image generates its own
+Ed25519 host key when SSH first starts on the board. If provisioning
+packages directly on the board instead, use the temporary-swap procedure
+in section 11a.
+
+After booting the image, follow
+[section 11b](#11b-enable-netconf-over-ssh) to install the operator's
+public key and enable the NETCONF services.
+
+#### Rootless image preparation on the PC
+
+With user namespaces, subordinate UID/GID mappings, and the RISC-V
+QEMU binfmt handler already available, `mmdebstrap --mode=unshare
+--format=tar` can build a fresh Debian root filesystem. Run the
+configuration and provisioning helpers and the offline password commands
+from a customize hook without `sudo`. The hook's first argument is the
+guest root and the caller is root inside the user namespace. Stage hook
+files in a directory the mapped user can read, such as a temporary
+directory under `/tmp` with mode 0755.
+Populate the ext4 root partition from the resulting tar with
+`mke2fs -t ext4 -b 4096 -L rootfs -d ROOTFS.tar ROOTFS.ext4 BLOCK_COUNT`.
+Use the block count and byte offset from the target image's partition
+table. This preserves the archive's numeric ownership.
+
+To inspect an existing image without a loop device, use `fuse2fs` with
+the ext4 partition's byte offset. For the archived 14 GiB image, the root
+partition starts at sector 526336 with 512-byte sectors:
+
+```bash
+mkdir -p "$OC_WORK/mnt/root"
+fuse2fs -o ro,offset=269484032 "$OC_WORK/sd-card.img" "$OC_WORK/mnt/root"
+cat "$OC_WORK/mnt/root/etc/debian_version"
+fusermount3 -u "$OC_WORK/mnt/root"
+```
+
 ## 8. Construct/finalize the SD image
 
 ### 8a. Only for the fresh rootfs from 7b: create the partitioned image
@@ -563,6 +703,10 @@ sha256sum "$OC_WORK/sd-card.img" > "$OC_WORK/sd-card.img.sha256"
 Require both filesystem checks to pass before writing the card. On an error,
 unmount/detach only the loop device shown by `losetup` for this image; do
 not guess a `/dev/loopN` or run filesystem checks on mounted partitions.
+
+If the target image needs packages installed on the board, complete
+[the first-boot package provisioning step](#11a-provision-packages-with-temporary-swap)
+before capturing the customized card as an image.
 
 ## 9. Write and verify a physical card
 
@@ -694,6 +838,178 @@ number is its configured aperture, not a capacity measurement.
 Finish with `sync` before shutting down/rebooting. An unexpected root
 password reset or startup failure is not a reason to write the card again:
 first check the DTB, rootfs overlay, console ownership, and boot log.
+
+### 11a. Provision packages with temporary swap
+
+After booting the new card, log in as root and verify the network and
+system clock before using HTTPS package mirrors. Run the following on
+the OrangeCrab when provisioning `netconfd`. The swap file lives on the
+ext4 root filesystem and is removed after the package checks.
+
+```bash
+set -e
+swapfile=$(mktemp /var/tmp/orangecrab-apt-swap.XXXXXX)
+trap 'if grep -Fq "$swapfile" /proc/swaps; then swapoff "$swapfile" && rm -- "$swapfile"; else rm -- "$swapfile"; fi' EXIT
+fallocate -l 128M "$swapfile"
+mkswap "$swapfile"
+swapon "$swapfile"
+swapon --show
+
+apt-get -o Acquire::Languages=none -o APT::Update::Error-Mode=any update
+time env DEBIAN_FRONTEND=noninteractive apt-get -y install netconfd </dev/null
+dpkg-query -W -f='${Status} ${Version}\n' netconfd
+dpkg --audit
+```
+
+Run this block in a separate Bash shell so the exit trap cleans up when
+the shell exits. Confirm the package status is `install ok installed`,
+`dpkg --audit` is empty, and `swapon --show` no longer lists the temporary
+file before capturing the finished card.
+
+In the bench run, Linux exposed about 90 MiB of usable RAM. During
+`apt-get install netconfd`, the kernel reported about 68 MiB of active
+and inactive anonymous memory, including about 58 MiB resident in
+`apt-get` itself. APT was building its package/dependency cache from the
+Debian indexes. The kernel and running services also occupied RAM, and
+there was no swap. The OOM killer terminated APT with exit status 137
+after dpkg configured the package. A retry with 128 MiB of temporary swap
+confirmed the existing installation and exited 0 in 6 minutes 45 seconds.
+
+### 11b. Enable NETCONF over SSH
+
+These steps document the earlier bench setup using the Debian 2.14
+packages. For the packaged yuma123 setup and the new SD image, see
+[section 11c](#11c-use-the-packaged-yuma123-netconf-server).
+
+Boot the board and verify that `netconfd` and `openssh-server` are installed.
+Copy the operator's SSH public key from the PC to
+`/tmp/orangecrab-netconf.pub` on the board. Run the commands below as root
+on the OrangeCrab. The independent SSH listener on TCP 830 accepts the
+key from the bench PC at `10.0.0.2`. Change the address in `AllowUsers`
+if the PC uses a different address.
+
+```sh
+dpkg-query -W netconfd openssh-server
+install -o root -g root -m 0600 /tmp/orangecrab-netconf.pub \
+    /etc/ssh/netconf_authorized_keys
+
+cat > /etc/systemd/system/netconfd.service <<'EOF'
+[Unit]
+Description=yuma123 NETCONF Server
+
+[Service]
+Type=simple
+RuntimeDirectory=netconfd
+ExecStart=/usr/sbin/netconfd --superuser=root --ncxserver-sockname=/run/netconfd/ncxserver.sock
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/ssh/sshd_netconf_config <<'EOF'
+Port 830
+HostKey /etc/ssh/ssh_host_ed25519_key
+AuthorizedKeysFile /etc/ssh/netconf_authorized_keys
+AllowUsers root@10.0.0.2
+PermitRootLogin prohibit-password
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitTTY no
+DisableForwarding yes
+Subsystem netconf /usr/sbin/netconf-subsystem --ncxserver-sockname=830@/run/netconfd/ncxserver.sock
+ForceCommand /usr/sbin/netconf-subsystem --ncxserver-sockname=830@/run/netconfd/ncxserver.sock
+EOF
+chmod 0644 /etc/ssh/sshd_netconf_config
+
+cat > /etc/systemd/system/sshd-netconf.service <<'EOF'
+[Unit]
+Description=OpenSSH listener for NETCONF
+Requires=netconfd.service
+Wants=sshd-keygen.service
+After=netconfd.service sshd-keygen.service
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/install -d -m 0755 /run/sshd
+ExecStartPre=/usr/sbin/sshd -t -f /etc/ssh/sshd_netconf_config
+ExecStart=/usr/sbin/sshd -D -e -f /etc/ssh/sshd_netconf_config
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now netconfd.service sshd-netconf.service
+systemctl is-enabled netconfd.service sshd-netconf.service
+systemctl is-active netconfd.service sshd-netconf.service
+ss -lx | grep -F /run/netconfd/ncxserver.sock
+ss -ltn 'sport = :830'
+```
+
+After reboot, repeat the service, socket, and listener checks. Obtain the
+current `eth2` address with `ip -4 -br address show dev eth2`. Verify the
+SSH host key against the fingerprint printed on the board by
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, then connect from the PC.
+For example, with a DHCP lease of `10.0.0.13`:
+
+```bash
+ssh -s -p 830 -i ~/.ssh/id_rsa root@10.0.0.13 netconf
+```
+
+Keep the client input open to receive the server's NETCONF `<hello>`.
+A NETCONF client can then exchange capabilities and send a
+`close-session` RPC. The bench test received the server hello and an
+`<ok/>` reply to `close-session`.
+
+### 11c. Use the packaged yuma123 NETCONF Server
+
+The prepared `orangecrab-netconfd-release-sd.img` contains the yuma123 RISC-V
+`netconfd` package and its runtime dependencies, including the
+`netconfd-service` and `netconfd-openssh-server-service` integration
+packages. It retains the original boot partition. The prepared root
+filesystem was exported with a read-only FUSE mount, updated under an
+unprivileged user namespace, and rebuilt as ext4 on the host.
+
+The default `netconfd.service` instance uses port 830 and the Unix
+socket `/run/netconfd-830/ncxserver.sock`. The regular `ssh.service`
+handles both SSH on port 22 and NETCONF on port 830 through
+`/etc/ssh/sshd_config.d/90-yuma123-netconf.conf`. Use the packaged
+configuration directly with this image.
+
+On the release image, log in on the serial console as `root` with the
+initial password `root`, then set a new root password with `passwd`.
+Root login over SSH is disabled. The first boot generates the board's
+own SSH host key.
+
+The image creates `netconf-user` and `netconf-superuser` with locked
+passwords and no authorized keys. From the serial console, add each
+operator's public key to their account's `~/.ssh/authorized_keys` file,
+owned by that account with mode `0600`. Alternatively, use
+`passwd netconf-user` or `passwd netconf-superuser` if the local SSH
+policy permits password authentication. SSH forces both accounts into
+the NETCONF subsystem. The daemon starts with
+`--superuser=netconf-superuser`.
+
+After provisioning credentials, check the SSH host key against the
+fingerprint printed by `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+on the serial console and test both accounts from the PC:
+
+```sh
+ssh -s -p 830 netconf-user@10.0.0.13 netconf
+ssh -s -p 830 netconf-superuser@10.0.0.13 netconf
+```
+
+Substitute the board's current DHCP address if it differs. Check for a
+NETCONF `<hello>` and a successful `close-session` from each account.
+
+For an additional instance, put its daemon arguments and environment in
+`/etc/netconfd/10832.env` and enable `netconfd@10832.service`. Each
+instance uses its own runtime socket and persistent state. Add
+`Port 10832` in the global OpenSSH configuration, run `sshd -t`, and
+reload `ssh.service`. The subsystem selects the instance using the
+destination port. See the yuma123 packages' `README.Debian` files for
+instance options and working-directory overrides.
 
 ## 12. Validation scope and retained evidence
 

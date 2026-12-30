@@ -271,3 +271,18 @@ class Platform(LatticeECP5Platform):
     def do_finalize(self, fragment):
         LatticeECP5Platform.do_finalize(self, fragment)
         self.add_period_constraint(self.lookup_request("clk48", loose=True), 1e9/48e6)
+
+# orangecrab4pi 1.2 reserves the original C8 RX leg for ethernet4pizero INT0.
+orangecrab4pi_tester_serial = ("orangecrab4pi_tester_serial", 0,
+    Subsignal("tx", Pins("N17")), Subsignal("rx", Pins("B8")),
+    IOStandard("LVCMOS33"),
+)
+
+orangecrab4pi_spark_serial = ("orangecrab4pi_spark_serial", 0,
+    Subsignal("tx", Pins("J2")), Subsignal("rx", Pins("H2")),
+    IOStandard("LVCMOS33"),
+)
+orangecrab4pi_spark_enable = ("orangecrab4pi_spark_enable", 0,
+    Subsignal("port1", Pins("A8")), Subsignal("port2", Pins("B10")),
+    IOStandard("LVCMOS33"),
+)

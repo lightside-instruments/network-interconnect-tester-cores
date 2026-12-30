@@ -1,0 +1,2 @@
+# Give the ENC28J60 its board-specific name and leave the LiteEth MAC alone.
+ACTION=="add", SUBSYSTEM=="net", DRIVERS=="enc28j60", NAME="eth2"

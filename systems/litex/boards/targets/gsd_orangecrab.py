@@ -31,7 +31,7 @@ from gateware.network_tester_cores import (network_tester_cores_add, network_tes
 # CRG ---------------------------------------------------------------------------------------------
 
 class _CRG(LiteXModule):
-    def __init__(self, platform, sys_clk_freq, with_usb_pll=False, with_dfu_rst=True, network_tester_options=None):
+    def __init__(self, platform, sys_clk_freq, with_usb_pll=False, with_dfu_rst=True, network_tester_options=None, monitor_outputs=True):
         self.rst    = Signal()
         self.cd_por = ClockDomain()
         self.cd_sys = ClockDomain()
@@ -77,12 +77,13 @@ class _CRG(LiteXModule):
 
         network_tester_cores_add(self, platform, instances=1, sys_clk_freq=sys_clk_freq,
                                   **(network_tester_options or {}))
-        self.comb += platform.request("tx1").eq(self.traffic_generator_gmii_0.cycle_start)
-        self.comb += platform.request("tx2").eq(self.traffic_generator_gmii_0.gmii_en)
+        if monitor_outputs:
+            self.comb += platform.request("tx1").eq(self.traffic_generator_gmii_0.cycle_start)
+            self.comb += platform.request("tx2").eq(self.traffic_generator_gmii_0.gmii_en)
 
 
 class _CRGSDRAM(LiteXModule):
-    def __init__(self, platform, sys_clk_freq, with_usb_pll=False, with_dfu_rst=True, network_tester_options=None):
+    def __init__(self, platform, sys_clk_freq, with_usb_pll=False, with_dfu_rst=True, network_tester_options=None, monitor_outputs=True):
         self.rst = Signal()
         self.cd_init     = ClockDomain()
         self.cd_por      = ClockDomain()
@@ -153,8 +154,9 @@ class _CRGSDRAM(LiteXModule):
 
         network_tester_cores_add(self, platform, instances=1, sys_clk_freq=sys_clk_freq,
                                   **(network_tester_options or {}))
-        self.comb += platform.request("tx1").eq(self.traffic_generator_gmii_0.cycle_start)
-        self.comb += platform.request("tx2").eq(self.traffic_generator_gmii_0.gmii_en)
+        if monitor_outputs:
+            self.comb += platform.request("tx1").eq(self.traffic_generator_gmii_0.cycle_start)
+            self.comb += platform.request("tx2").eq(self.traffic_generator_gmii_0.gmii_en)
         if (network_tester_options or {}).get("mode") != "serial_external":
             gmii_en_lvds = platform.request("gmii_en_lvds")
             # Separate CMOS outputs avoid unsupported differential I/O modes.
@@ -173,17 +175,31 @@ class BaseSoC(SoCCore):
         with_dfu_rst    = True,
         with_led_chaser = True,
         shared_gmii     = False,
+        orangecrab4pi   = False,
+        with_spark4pi   = False,
         **kwargs):
         platform = gsd_orangecrab.Platform(revision=revision, device=device ,toolchain=toolchain)
 
+        serial_resource = "network_tester_serial"
+        if with_spark4pi:
+            serial_resource = "orangecrab4pi_spark_serial"
+            platform.add_extension([gsd_orangecrab.orangecrab4pi_spark_serial,
+                                    gsd_orangecrab.orangecrab4pi_spark_enable])
+        elif orangecrab4pi:
+            serial_resource = "orangecrab4pi_tester_serial"
+            platform.add_extension([gsd_orangecrab.orangecrab4pi_tester_serial])
         network_tester_options = network_tester_cores_options(
-            platform, kwargs, default_serial_resource="network_tester_serial")
+            platform, kwargs, default_serial_resource=serial_resource)
         network_tester_options["shared_gmii"] = shared_gmii
 
         # CRG --------------------------------------------------------------------------------------
         crg_cls      = _CRGSDRAM if kwargs.get("integrated_main_ram_size", 0) == 0 else _CRG
         self.crg = crg_cls(platform, sys_clk_freq, with_usb_pll=True, with_dfu_rst=with_dfu_rst,
-                           network_tester_options=network_tester_options)
+                           network_tester_options=network_tester_options,
+                           monitor_outputs=not (orangecrab4pi or with_spark4pi))
+        if with_spark4pi:
+            enable = platform.request("orangecrab4pi_spark_enable")
+            self.comb += [enable.port1.eq(1), enable.port2.eq(0)]
 
         # SoCCore ----------------------------------------------------------------------------------
         # Defaults to USB ACM through ValentyUSB.
