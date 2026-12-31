@@ -2,6 +2,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <string.h>
 #include <time.h>
 #include <assert.h>
@@ -45,6 +46,7 @@
 static struct option const long_options[] =
 {
     {"interface-name", required_argument, NULL, 'i'},
+    {"capture", no_argument, NULL, 'c'},
     {"verbose", no_argument, NULL, 'v'},
     {NULL, 0, NULL, 0}
 };
@@ -55,6 +57,7 @@ int main(int argc, char** argv)
     unsigned int i;
     char* interface_name;
     int verbose=0;
+    int capture=0;
     int optc;
     unsigned int core_index;
     char ioreg_init_arg[64];
@@ -64,11 +67,8 @@ int main(int argc, char** argv)
     uint64_t pkts;
     uint64_t octets;
     uint64_t octets_idle;
-    uint64_t bad_crc_octets;
     uint64_t bad_crc_pkts;
-    uint64_t bad_preamble_octets;
     uint64_t bad_preamble_pkts;
-    uint64_t octets_total;
     uint32_t frame_size;
     uint32_t frame_data;
     uint64_t testframe_pkts;
@@ -85,12 +85,15 @@ int main(int argc, char** argv)
     uint64_t last_sequence_error_received;
     uint64_t last_sequence_error_timestamp_sec;
     uint32_t last_sequence_error_timestamp_nsec;
-    char last_sequence_error[]="<last-sequence-error><expected>123456789</expected><received>123456789</received><timestamp>1970-01-01T12:34:56.999999999Z</timestamp></last-sequence-error>";
+    char last_sequence_error[256]="<last-sequence-error><expected>123456789</expected><received>123456789</received><timestamp>1970-01-01T12:34:56.999999999Z</timestamp></last-sequence-error>";
 
-    while ((optc = getopt_long (argc, argv, "i:v", long_options, NULL)) != -1) {
+    while ((optc = getopt_long (argc, argv, "i:cv", long_options, NULL)) != -1) {
         switch (optc) {
             case 'i':
                 interface_name=optarg;
+                break;
+            case 'c':
+                capture=1;
                 break;
             case 'v':
                 verbose=1;
@@ -134,21 +137,12 @@ int main(int argc, char** argv)
         ioreg_read(ioreg_id, REG_OCTETS_IDLE_ADDR, &msb);
         ioreg_read(ioreg_id, REG_OCTETS_IDLE_ADDR+4, &lsb);
         octets_idle = (uint64_t)msb<<32 | lsb;
-        ioreg_read(ioreg_id, REG_BAD_CRC_OCTETS_ADDR, &msb);
-        ioreg_read(ioreg_id, REG_BAD_CRC_OCTETS_ADDR+4, &lsb);
-        bad_crc_octets = (uint64_t)msb<<32 | lsb;
         ioreg_read(ioreg_id, REG_BAD_CRC_PKTS_ADDR, &msb);
         ioreg_read(ioreg_id, REG_BAD_CRC_PKTS_ADDR+4, &lsb);
         bad_crc_pkts = (uint64_t)msb<<32 | lsb;
-        ioreg_read(ioreg_id, REG_BAD_PREAMBLE_OCTETS_ADDR, &msb);
-        ioreg_read(ioreg_id, REG_BAD_PREAMBLE_OCTETS_ADDR+4, &lsb);
-        bad_preamble_octets = (uint64_t)msb<<32 | lsb;
         ioreg_read(ioreg_id, REG_BAD_PREAMBLE_PKTS_ADDR, &msb);
         ioreg_read(ioreg_id, REG_BAD_PREAMBLE_PKTS_ADDR+4, &lsb);
         bad_preamble_pkts = (uint64_t)msb<<32 | lsb;
-        ioreg_read(ioreg_id, REG_OCTETS_TOTAL_ADDR, &msb);
-        ioreg_read(ioreg_id, REG_OCTETS_TOTAL_ADDR+4, &lsb);
-        octets_total = (uint64_t)msb<<32 | lsb;
         ioreg_read(ioreg_id, REG_TESTFRAME_PKTS_ADDR, &msb);
         ioreg_read(ioreg_id, REG_TESTFRAME_PKTS_ADDR+4, &lsb);
         testframe_pkts = (uint64_t)msb<<32 | lsb;
@@ -192,60 +186,57 @@ int main(int argc, char** argv)
         if(sequence_errors!=0) {
             char date_and_time_str[] = "2024-11-05T12:34:56.000000000Z+";
             ieee_1588_to_yang_date_and_time(last_sequence_error_timestamp_sec, last_sequence_error_timestamp_nsec, date_and_time_str);
-            sprintf(last_sequence_error,"<last-sequence-error><expected>%llu</expected><received>%llu</received><timestamp>%s</timestamp></last-sequence-error>",last_sequence_error_expected, last_sequence_error_received, date_and_time_str);
+            sprintf(last_sequence_error,"<last-sequence-error><timestamp>%s</timestamp><expected>%" PRIu64 "</expected><received>%" PRIu64 "</received></last-sequence-error>",date_and_time_str, last_sequence_error_expected, last_sequence_error_received);
         } else {
-            sprintf(last_sequence_error,"");
+            last_sequence_error[0] = '\0';
         }
 
-        printf("<state xmlns=\"urn:ietf:params:xml:ns:yang:ietf-traffic-analyzer\"><pkts>%llu</pkts><octets>%llu</octets><octets-idle>%llu</octets-idle>"
-        "<bad-crc-octets>%llu</bad-crc-octets><bad-crc-pkts>%llu</bad-crc-pkts>"
-        "<bad-preamble-octets>%llu</bad-preamble-octets><bad-preamble-pkts>%llu</bad-preamble-pkts>"
-        "<octets-total>%llu</octets-total>"
-        "<testframe-stats><pkts>%llu</pkts><sequence-errors>%llu</sequence-errors>%s"
-        "<latency><samples>%llu</samples><min-sec>%llu</min-sec><min>%u</min><max-sec>%llu</max-sec><max>%u</max><last-sec>%llu</last-sec><last>%u</last></latency></testframe-stats>",
-                pkts,
-                octets,
-                octets_idle,
-                bad_crc_octets,
-                bad_crc_pkts,
-                bad_preamble_octets,
-                bad_preamble_pkts,
-                octets_total,
-                testframe_pkts,
-                sequence_errors,
-                last_sequence_error,
-                testframe_pkts,
-                latency_min_sec,
-                latency_min_nsec,
-                latency_max_sec,
-                latency_max_nsec,
-                latency_sec,
-                latency_nsec);
+        printf("<state xmlns=\"urn:ietf:params:xml:ns:yang:ietf-traffic-analyzer\">"
+               "<statistics><pkts>%" PRIu64 "</pkts><octets>%" PRIu64 "</octets>"
+               "<idle-octets>%" PRIu64 "</idle-octets><errors>%" PRIu64 "</errors></statistics>"
+               "<testframe-statistics><pkts>%" PRIu64 "</pkts><sequence-errors>%" PRIu64 "</sequence-errors>",
+               pkts, octets, octets_idle, bad_crc_pkts + bad_preamble_pkts,
+               testframe_pkts, sequence_errors);
+        printf("<latency><samples>%" PRIu64 "</samples>", testframe_pkts);
+        if (testframe_pkts) {
+            printf("<min>%" PRIu64 "</min><max>%" PRIu64 "</max><latest>%" PRIu64 "</latest>",
+                   latency_min_sec * UINT64_C(1000000000) + latency_min_nsec,
+                   latency_max_sec * UINT64_C(1000000000) + latency_max_nsec,
+                   latency_sec * UINT64_C(1000000000) + latency_nsec);
+        }
+        printf("</latency>%s</testframe-statistics>", last_sequence_error);
 
-        if(1) {
-            char date_and_time_str[] = "2024-11-05T12:34:56.000000000Z+";
-            ieee_1588_to_yang_date_and_time(timestamp_sec, timestamp_nsec, date_and_time_str);
+        if (capture && pkts && frame_size) {
+            static const char base64[] =
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            char timestamp[40];
+            unsigned int bits = 0, encoded = 0;
+            uint32_t accumulator = 0;
+            uint32_t capture_size = frame_size < 2048 ? frame_size : 2048;
 
-            printf("<capture><timestamp>%s</timestamp><sequence-number>%llu</sequence-number><data>",
-                    date_and_time_str,
-                    pkts);
-
-            for(i=0;i<(frame_size/4);i++) {
-                ioreg_read(ioreg_id, REG_FRAME_BUF_ADDR, &frame_data);
-                usleep(1000);
-                printf("%08X",frame_data);
-            }
-            for(i=0;i<(frame_size%4);i++) {
-                if(i==0) {
+            ieee_1588_to_yang_date_and_time(timestamp_sec, timestamp_nsec, timestamp);
+            printf("<capture><frames><frame><sequence-number>%" PRIu64 "</sequence-number>"
+                   "<timestamp>%s</timestamp><size>%u</size><data>", pkts, timestamp, frame_size);
+            for (i = 0; i < capture_size; i++) {
+                if (i % 4 == 0) {
                     ioreg_read(ioreg_id, REG_FRAME_BUF_ADDR, &frame_data);
-                    printf("%02X",(frame_data>>24) & 0xFF);
-                } else if(i==1) {
-                    printf("%02X",(frame_data>>16) & 0xFF);
-                } else if(i==2) {
-                    printf("%02X",(frame_data>>8) & 0xFF);
+                }
+                accumulator = (accumulator << 8) | ((frame_data >> (24 - 8 * (i % 4))) & 0xff);
+                bits += 8;
+                while (bits >= 6) {
+                    bits -= 6;
+                    putchar(base64[(accumulator >> bits) & 63]);
+                    encoded++;
                 }
             }
-            printf("</data></capture>");
+            if (bits) {
+                putchar(base64[(accumulator << (6 - bits)) & 63]);
+                encoded++;
+            }
+            while (encoded++ % 4) {
+                putchar('=');
+            }
+            printf("</data></frame></frames></capture>");
         }
         printf("</state>\n");
 

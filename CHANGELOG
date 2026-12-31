@@ -1,3 +1,10 @@
+network-interconnect-tester-cores (0.65-orangecrab-debian-eth0-5) trixie; urgency=medium
+
+  * Updated to draft-ietf-bmwg-network-tester-cfg-17 YANG models.
+  * Stricter validation of generator frame, payload, and gap parameters.
+
+ -- Vladimir Vassilev <vladimir@lightside-instruments.com>  Thu, 31 Dec 2026 04:00:00 +0100
+
 network-interconnect-tester-cores (0.65-orangecrab-debian-eth0-4) trixie; urgency=medium
 
   * Package the GMII traffic generator and analyzer as separate Debian CLI

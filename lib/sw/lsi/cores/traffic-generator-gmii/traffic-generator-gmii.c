@@ -6,7 +6,8 @@
 #include <string.h>
 #include <time.h>
 #include <assert.h>
-#include <asm/errno.h>
+#include <errno.h>
+#include <ctype.h>
 #include <getopt.h>
 
 #include "devmem-map.h"
@@ -51,6 +52,18 @@ void print_frame(uint64_t frame_index, uint32_t frame_size, uint8_t* frame_data,
 #define REG_FRAME_SIZE_ADDR 0x44
 #define REG_FRAME_BUF_ADDR 0x50
 #define REG_FRAME_BUF_ADDRESS_ADDR 0x54
+#define PREAMBLE_SIZE 8
+#define MIN_GAP_REGISTER 3
+#define MAX_FRAME_SIZE (2048 - PREAMBLE_SIZE)
+
+static uint32_t gap_register_value(uint32_t gap)
+{
+    /* The API includes the preamble. The RTL subtracts three more cycles. */
+    if (gap < PREAMBLE_SIZE + MIN_GAP_REGISTER) {
+        return MIN_GAP_REGISTER;
+    }
+    return gap - PREAMBLE_SIZE;
+}
 
 
 static int traffic_generator_common(unsigned int disable, char* interface_name, char* realtime_epoch, uint32_t frame_size, char* frame_data_hexstr, uint32_t interframe_gap, uint32_t interburst_gap, uint32_t frames_per_burst, uint32_t bursts_per_stream, uint64_t total_frames, char* testframe_type)
@@ -60,10 +73,16 @@ static int traffic_generator_common(unsigned int disable, char* interface_name, 
     uint32_t value;
     unsigned int core_index;
     char ioreg_init_arg[64];
-    uint8_t* frame_data;
+    uint8_t frame_data[MAX_FRAME_SIZE] = {0};
     unsigned int dynamic_len;
+    size_t hex_len = strlen(frame_data_hexstr);
+    size_t data_len = (hex_len + 1) / 3;
 
-    sscanf(interface_name, "eth%u",&core_index);
+    char trailing;
+    if (!interface_name || sscanf(interface_name, "eth%u%c", &core_index, &trailing) != 1) {
+        fprintf(stderr, "Invalid GMII generator interface\n");
+        return 1;
+    }
 
     printf("Core index: %u\n", core_index);
 
@@ -80,22 +99,34 @@ static int traffic_generator_common(unsigned int disable, char* interface_name, 
     ioreg_read(ioreg_id, 0x0000, &value);
     printf("Read IP id: %08X\n", value);
 
-    ioreg_write(ioreg_id, REG_INTERFRAME_GAP_ADDR, interframe_gap-8);
-    ioreg_write(ioreg_id, REG_INTERBURST_GAP_ADDR, interburst_gap-8);
-    ioreg_write(ioreg_id, REG_FRAMES_PER_BURST_ADDR, frames_per_burst);
-
     if(testframe_type!=NULL && 0!=strcmp(testframe_type,"static")) {
         dynamic_len = 8+10+4; // sequence num(8), timestamp(10), crc(4)
     } else {
         dynamic_len = 0;
     }
 
-    ioreg_write(ioreg_id, REG_FRAME_SIZE_ADDR, frame_size+8-dynamic_len);
+    if (frame_size < dynamic_len || frame_size > MAX_FRAME_SIZE ||
+        data_len > frame_size || (hex_len && hex_len % 3 != 2)) {
+        fprintf(stderr, "Invalid GMII frame size or payload length\n");
+        return 1;
+    }
+    for (i = 0; i < hex_len; i++) {
+        if (i % 3 == 2 ? frame_data_hexstr[i] != ':' :
+                         !isxdigit((unsigned char)frame_data_hexstr[i])) {
+            fprintf(stderr, "Invalid GMII frame data\n");
+            return 1;
+        }
+    }
 
-    frame_data = malloc(frame_size);
-    memset(frame_data,0,frame_size);
+    for (i = 0; i < data_len; i++) {
+        frame_data[i] = (hexchar2byte(frame_data_hexstr[3*i]) << 4) |
+                        hexchar2byte(frame_data_hexstr[3*i+1]);
+    }
 
-    hexstr2bin(frame_data_hexstr, frame_data);
+    ioreg_write(ioreg_id, REG_INTERFRAME_GAP_ADDR, gap_register_value(interframe_gap));
+    ioreg_write(ioreg_id, REG_INTERBURST_GAP_ADDR, gap_register_value(interburst_gap));
+    ioreg_write(ioreg_id, REG_FRAMES_PER_BURST_ADDR, frames_per_burst);
+    ioreg_write(ioreg_id, REG_FRAME_SIZE_ADDR, frame_size+PREAMBLE_SIZE-dynamic_len);
 
     /* Ethernet Layer 1 Preamble 8 octets */
     ioreg_write(ioreg_id, REG_FRAME_BUF_ADDRESS_ADDR, 0);
@@ -154,9 +185,9 @@ int main(int argc, char** argv)
     uint64_t tx_time_sec;
     uint32_t tx_time_nsec;
     unsigned int disable = 0;
-    char* interface_name;
+    char* interface_name = NULL;
     uint32_t frame_size=64;
-    char* frame_data_hexstr="000102030405060708090A0B";
+    char* frame_data_hexstr="";
     uint32_t interframe_gap=20;
     uint32_t interburst_gap=0;
     uint32_t frames_per_burst=0;
@@ -173,6 +204,8 @@ int main(int argc, char** argv)
     char* dst_udp_port=NULL;
 
     int optc;
+    char *end;
+    unsigned long long number;
     struct timespec epoch,rel,abs,now,req,rem;
 
     int stdout_mode = 0;
@@ -186,19 +219,59 @@ int main(int argc, char** argv)
                 interface_name=optarg;
                 break;
             case 's':
-                frame_size = atoi(optarg);
+                errno = 0;
+                number = strtoull(optarg, &end, 10);
+                if (!isdigit((unsigned char)optarg[0]) || *end) {
+                    fprintf(stderr, "Expected an unsigned integer for --frame-size: %s\n", optarg);
+                    return 1;
+                }
+                if (errno == ERANGE || number > UINT32_MAX) {
+                    fprintf(stderr, "Core implementation limit reached: %s\n", optarg);
+                    return 1;
+                }
+                frame_size = (uint32_t)number;
                 break;
             case 'd':
                 frame_data_hexstr = optarg; /*hexstr*/
                 break;
             case 'f':
-                interframe_gap = atoi(optarg);
+                errno = 0;
+                number = strtoull(optarg, &end, 10);
+                if (!isdigit((unsigned char)optarg[0]) || *end) {
+                    fprintf(stderr, "Expected an unsigned integer for --gap: %s\n", optarg);
+                    return 1;
+                }
+                if (errno == ERANGE || number > UINT32_MAX) {
+                    fprintf(stderr, "Core implementation limit reached: %s\n", optarg);
+                    return 1;
+                }
+                interframe_gap = (uint32_t)number;
                 break;
             case 'b':
-                interburst_gap = atoi(optarg);
+                errno = 0;
+                number = strtoull(optarg, &end, 10);
+                if (!isdigit((unsigned char)optarg[0]) || *end) {
+                    fprintf(stderr, "Expected an unsigned integer for --burst-gap: %s\n", optarg);
+                    return 1;
+                }
+                if (errno == ERANGE || number > UINT32_MAX) {
+                    fprintf(stderr, "Core implementation limit reached: %s\n", optarg);
+                    return 1;
+                }
+                interburst_gap = (uint32_t)number;
                 break;
             case 'n':
-                frames_per_burst = atoi(optarg);
+                errno = 0;
+                number = strtoull(optarg, &end, 10);
+                if (!isdigit((unsigned char)optarg[0]) || *end) {
+                    fprintf(stderr, "Expected an unsigned integer for --frames-per-burst: %s\n", optarg);
+                    return 1;
+                }
+                if (errno == ERANGE || number > UINT32_MAX) {
+                    fprintf(stderr, "Core implementation limit reached: %s\n", optarg);
+                    return 1;
+                }
+                frames_per_burst = (uint32_t)number;
                 break;
             case 'p':
                 bursts_per_stream = atoi(optarg);
@@ -243,12 +316,9 @@ int main(int argc, char** argv)
 
     if(disable) {
         printf("disable\n");
-        traffic_generator_disable(interface_name, realtime_epoch, frame_size, frame_data_hexstr, interframe_gap, interburst_gap, frames_per_burst, bursts_per_stream, total_frames, testframe_type);
-        return 0;
+        return traffic_generator_disable(interface_name, realtime_epoch, frame_size, frame_data_hexstr, interframe_gap, interburst_gap, frames_per_burst, bursts_per_stream, total_frames, testframe_type);
     }
 
-    traffic_generator_init(interface_name, realtime_epoch, frame_size, frame_data_hexstr, interframe_gap, interburst_gap, frames_per_burst, bursts_per_stream, total_frames, testframe_type);
-
-    return 0;
+    return traffic_generator_init(interface_name, realtime_epoch, frame_size, frame_data_hexstr, interframe_gap, interburst_gap, frames_per_burst, bursts_per_stream, total_frames, testframe_type);
 }
 
