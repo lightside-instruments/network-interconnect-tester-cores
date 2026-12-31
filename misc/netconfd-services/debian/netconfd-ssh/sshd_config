@@ -1,0 +1,8 @@
+Port 830
+Subsystem netconf /usr/lib/netconfd/ssh-subsystem
+
+Match User netconf-user,netconf-superuser
+    DisableForwarding yes
+    PermitTTY no
+    PermitUserRC no
+    ForceCommand /usr/lib/netconfd/ssh-subsystem

@@ -12,6 +12,7 @@ from litex.soc.integration.builder import Builder
 from litex.tools.litex_json2dts_linux import generate_dts
 from litex_boards.platforms import gsd_orangecrab
 from gateware.network_tester_cores import network_tester_cores_add_arguments
+from gateware.traffic_ioreg import add_tester_ioreg_dts
 
 
 def add_liteeth_dts(dts, csr):
@@ -129,6 +130,7 @@ def main():
         dts = generate_dts(dts_csr, initrd="disabled", root_device="mmcblk0p2")
         if shared_gmii:
             dts = add_liteeth_dts(dts, csr)
+            dts = add_tester_ioreg_dts(dts, csr)
         if args.with_ethernet4pizero:
             from gateware.ethernet4pizero import add_ethernet4pizero_dts
 

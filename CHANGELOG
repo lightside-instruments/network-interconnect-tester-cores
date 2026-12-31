@@ -1,3 +1,18 @@
+network-interconnect-tester-cores (0.65-orangecrab-debian-eth0-4) trixie; urgency=medium
+
+  * Package the GMII traffic generator and analyzer as separate Debian CLI
+    providers that can coexist with the Linux raw-socket implementations.
+  * Use Device Tree register-offset mappings to share the ioreg API between
+    Ultra96 and the OrangeCrab LiteX register layout.
+  * Detect the mux layout at runtime. Use the one-bit TX selector on
+    OrangeCrab and keep its analyzer connected to ingress in both modes.
+  * Load the interfaces, system, generator, and analyzer modules on port
+    830 and select the GMII CLI backend in the OrangeCrab SD image.
+  * Use yuma123 master and package the netconfd services separately for
+    the OrangeCrab image, using the existing OpenSSH subsystem.
+
+ -- Vladimir Vassilev <vladimir@lightside-instruments.com>  Thu, 31 Dec 2026 01:48:07 +0100
+
 network-interconnect-tester-cores (0.65-orangecrab-debian-eth0-3) UNRELEASED; urgency=medium
 
   * Add orangecrab4pi 1.2 support for the ethernet4pizero SPI adapter as eth2

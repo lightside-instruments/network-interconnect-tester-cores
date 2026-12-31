@@ -1,0 +1,39 @@
+Source: network-interconnect-tester-cores
+Section: net
+Priority: optional
+Maintainer: Vladimir Vassilev <vladimir@lightside-instruments.com>
+Build-Depends:
+ debhelper (>= 10),
+ autoconf,
+ automake,
+ libtool,
+ libxml2-dev
+Standards-Version: 4.1.4
+Homepage: https://github.com/lightside-instruments/network-interconnect-tester-cores
+
+Package: traffic-generator-cli-gmii
+Architecture: linux-any
+Provides: traffic-generator-cli
+Depends: ${shlibs:Depends}, ${misc:Depends},
+ network-interconnect-tester-cores-common (= ${binary:Version})
+Description: CLI for the FPGA GMII traffic generator
+ Provides the traffic-generator-cli interface used by the netconfd
+ traffic generator SIL module. The wrapper lives in a private directory
+ so the Linux raw-socket implementation can be installed alongside it.
+
+Package: traffic-analyzer-cli-gmii
+Architecture: linux-any
+Provides: traffic-analyzer-cli
+Depends: ${shlibs:Depends}, ${misc:Depends},
+ network-interconnect-tester-cores-common (= ${binary:Version})
+Description: CLI for the FPGA GMII traffic analyzer
+ Provides the traffic-analyzer-cli interface used by the netconfd
+ traffic analyzer SIL module. The wrapper lives in a private directory
+ so the Linux raw-socket implementation can be installed alongside it.
+
+Package: network-interconnect-tester-cores-common
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: shared register access tools for the FPGA GMII traffic CLIs
+ Contains the device-tree register lookup, memory access, and GMII mux
+ tools used by the FPGA traffic generator and analyzer CLIs.

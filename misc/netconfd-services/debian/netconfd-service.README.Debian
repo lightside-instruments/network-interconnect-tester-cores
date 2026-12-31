@@ -1,0 +1,25 @@
+Running multiple netconfd instances
+----------------------------------
+
+netconfd.service is the default instance for port 830. For each extra port,
+enable the corresponding template instance:
+
+    systemctl enable --now netconfd@10832.service
+
+Each instance has its own /run/netconfd-PORT socket directory and
+/var/lib/netconfd-PORT persistent state. Put daemon arguments and module
+environment in /etc/netconfd/PORT.env. For example, for port 10832:
+
+    NETCONFD_OPTIONS="--startup=/home/pi/netconfd-10832/startup-cfg.xml --module=ietf-hardware-state"
+    AIRTHINGS_DEVICE_ID=2930265998
+    PATH=/home/pi/netconfd-10832/penv/bin:/usr/local/bin:/usr/bin:/bin
+
+Use systemctl edit netconfd@10832.service if a module needs a particular
+working directory:
+
+    [Service]
+    WorkingDirectory=/home/pi/netconfd-10832
+
+Use an absolute path to a distinct startup configuration per instance.
+netconfd keeps its transaction ID file alongside that startup file.
+View instance output with journalctl -u netconfd@10832.service.

@@ -1,0 +1,18 @@
+[Unit]
+Description=yuma123 NETCONF Server on port 830
+Documentation=man:netconfd(1)
+
+[Service]
+Type=simple
+Group=netconf-socket
+RuntimeDirectory=netconfd-830
+RuntimeDirectoryMode=0750
+StateDirectory=netconfd-830/data
+StateDirectoryMode=0700
+Environment=YUMA_HOME=/var/lib/netconfd-830
+EnvironmentFile=-/etc/netconfd/830.env
+ExecStart=/usr/sbin/netconfd --port=830 --ncxserver-sockname=/run/netconfd-830/ncxserver.sock --superuser=netconf-superuser $NETCONFD_OPTIONS
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

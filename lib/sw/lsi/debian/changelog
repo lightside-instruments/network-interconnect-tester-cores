@@ -1,0 +1,6 @@
+network-interconnect-tester-cores (0.53-0) trixie; urgency=medium
+
+  * Package the GMII traffic generator and analyzer CLIs separately, with
+    a common package for shared register access tools.
+
+ -- Vladimir Vassilev <vladimir@lightside-instruments.com>  Thu, 31 Dec 2026 00:55:59 +0100

@@ -1,0 +1,23 @@
+Source: netconfd-services
+Section: net
+Priority: optional
+Maintainer: Vladimir Vassilev <vladimir@lightside-instruments.com>
+Build-Depends: debhelper (>= 10)
+Standards-Version: 4.1.4
+Homepage: https://github.com/lightside-instruments/network-interconnect-tester-cores
+Rules-Requires-Root: no
+
+Package: netconfd-service
+Architecture: all
+Depends: ${misc:Depends}, adduser, netconfd (>= 2.14)
+Description: systemd service for the yuma123 NETCONF Server
+ Starts the default netconfd instance at boot and provides a systemd
+ template for additional instances.
+
+Package: netconfd-openssh-server-service
+Architecture: all
+Depends: ${misc:Depends}, adduser, netconfd-service (>= 2.16.1), openssh-server
+Description: OpenSSH integration for the yuma123 NETCONF Server
+ Configures the existing OpenSSH service for NETCONF on TCP port 830
+ and provisions separate NETCONF operator and administrator accounts
+ restricted to the NETCONF subsystem.

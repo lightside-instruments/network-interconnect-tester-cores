@@ -1,0 +1,2 @@
+debian/netconfd-ssh/sshd_config usr/share/netconfd
+debian/netconfd-ssh/ssh-subsystem usr/lib/netconfd

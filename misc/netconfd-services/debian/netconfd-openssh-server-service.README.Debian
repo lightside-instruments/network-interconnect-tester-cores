@@ -1,0 +1,32 @@
+NETCONF over the system OpenSSH service
+--------------------------------------
+
+This package configures sshd to listen on TCP port 830 through
+/etc/ssh/sshd_config.d/90-yuma123-netconf.conf. The main sshd_config must
+include that directory in its global section. If it already defines
+the netconf subsystem, integrate the settings before installing.
+
+The regular local accounts netconf-user and netconf-superuser use the
+host's SSH authentication policy. New accounts have no initial password.
+Both accounts belong to the netconf-socket group so OpenSSH can run the
+standard netconf-subsystem under their authenticated UIDs. The daemon
+trusts the identity submitted over that Unix socket. Use these accounts
+only for the forced NETCONF command and reserve the group for them.
+Install each operator's public key in the corresponding account's
+~/.ssh/authorized_keys, or set a password with passwd if the host allows
+SSH password authentication. The Match blocks force NETCONF and disable
+forwarding and terminal access for both accounts. The daemon grants
+netconf-superuser administrative access. Configure NACM for netconf-user.
+
+    ssh -s -p 830 netconf-user@host netconf
+
+For additional instances, enable netconfd@PORT.service and add a global
+Port directive for each TCP port to sshd's configuration. The subsystem
+selects the Unix socket from the destination port. Adjust any explicit
+ListenAddress directives and, on systems using ssh.socket, configure its
+ListenStream settings to include the NETCONF ports. Validate the resulting
+configuration with sshd -t before reloading SSH.
+
+Removing the package retains the SSH restrictions until purge. Purge
+removes the package's SSH drop-in and retains the accounts. Review the
+SSH access policy for any pre-existing accounts before purging.

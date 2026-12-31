@@ -1,0 +1,29 @@
+Selecting the FPGA backend
+--------------------------
+
+The GMII CLI packages provide the traffic-generator-cli and traffic-analyzer-cli
+interfaces used by the netconfd SIL modules. They can coexist with the
+Linux raw-socket packages. Their traffic-generator and traffic-analyzer
+wrappers live in /usr/lib/network-tester/gmii/bin.
+
+To use the FPGA backend for a packaged netconfd instance, put the
+following in /etc/netconfd/PORT.env and restart that instance:
+
+    PATH=/usr/lib/network-tester/gmii/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+For port 830, use netconfd.service. For another port, use
+netconfd@PORT.service. The daemon also needs its traffic generator and
+analyzer modules loaded. The FPGA tools require access to the
+corresponding cores and their register map.
+
+OrangeCrab uses a device tree generated with the matching gateware CSR
+map. The device tree supplies the register-offset translation for the
+traffic cores. Legacy device trees keep their existing linear register
+layout.
+
+The same wrappers select the mux layout from the running device tree.
+On Ultra96 the generator uses TX input 3, host TX uses input 0, and the
+analyzer has its own RX selector. On OrangeCrab the eth0 TX selector
+uses input 1 for the generator and input 0 for host TX. The analyzer
+receives ingress without a mux change. Stop the generator with
+--disable to restore host TX.

@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" = configure ]; then
+    install -d -m 0755 /run/sshd
+    config=/etc/ssh/sshd_config.d/90-yuma123-netconf.conf
+    template=/usr/share/netconfd/sshd_config
+    if [ ! -e "$config" ]; then
+        old_ports=$(/usr/sbin/sshd -T | awk '$1 == "port" {print $2}')
+        install -d -m 0755 /etc/ssh/sshd_config.d
+        trap 'rm -f "$config"' EXIT
+        install -m 0644 "$template" "$config"
+        new_ports=$(/usr/sbin/sshd -T | awk '$1 == "port" {print $2}')
+        for port in $old_ports; do
+            if ! printf '%s\n' "$new_ports" | grep -qx "$port"; then
+                printf '\nPort %s\n' "$port" | cat - "$config" > "$config.tmp"
+                mv "$config.tmp" "$config"
+            fi
+        done
+    fi
+
+    /usr/sbin/sshd -t
+    for account in netconf-user netconf-superuser; do
+        effective=$(/usr/sbin/sshd -T -C "user=$account,host=localhost,addr=127.0.0.1,lport=830")
+        if ! printf '%s\n' "$effective" | grep -qx 'port 830' ||
+           ! printf '%s\n' "$effective" | grep -qx 'forcecommand /usr/lib/netconfd/ssh-subsystem' ||
+           ! printf '%s\n' "$effective" | grep -qx 'disableforwarding yes'; then
+            printf >&2 '%s\n' 'NETCONF SSH settings are not effective. Check the global sshd_config.d Include and existing Match blocks.'
+            exit 1
+        fi
+        if ! getent passwd "$account" >/dev/null; then
+            adduser --quiet --disabled-password --gecos '' \
+                --shell /usr/lib/netconfd/ssh-subsystem "$account"
+        fi
+        adduser --quiet "$account" netconf-socket
+    done
+    trap - EXIT
+    invoke-rc.d ssh reload
+fi
+
+#DEBHELPER#

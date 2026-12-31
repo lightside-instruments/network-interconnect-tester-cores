@@ -1,0 +1,18 @@
+[Unit]
+Description=yuma123 NETCONF Server on port %i
+Documentation=man:netconfd(1)
+
+[Service]
+Type=simple
+Group=netconf-socket
+RuntimeDirectory=netconfd-%i
+RuntimeDirectoryMode=0750
+StateDirectory=netconfd-%i/data
+StateDirectoryMode=0700
+Environment=YUMA_HOME=/var/lib/netconfd-%i
+EnvironmentFile=-/etc/netconfd/%i.env
+ExecStart=/usr/sbin/netconfd --port=%i --ncxserver-sockname=/run/netconfd-%i/ncxserver.sock --superuser=netconf-superuser $NETCONFD_OPTIONS
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

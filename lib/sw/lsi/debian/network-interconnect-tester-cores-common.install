@@ -1,0 +1,3 @@
+usr/bin/devmem32
+usr/bin/get-core-offset
+usr/bin/gmii-mux-tool

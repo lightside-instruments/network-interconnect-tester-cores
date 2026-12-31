@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = purge ]; then
+    rm -f /etc/ssh/sshd_config.d/90-yuma123-netconf.conf
+    if [ -x /usr/sbin/sshd ]; then
+        /usr/sbin/sshd -t && invoke-rc.d ssh reload
+    fi
+fi
+
+#DEBHELPER#

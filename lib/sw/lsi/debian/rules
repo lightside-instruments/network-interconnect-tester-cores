@@ -1,0 +1,22 @@
+#!/usr/bin/make -f
+
+GMII_SUBDIRS = common cores/gmii-mux cores/traffic-analyzer-gmii cores/traffic-generator-gmii
+
+%:
+	dh $@ --with autoreconf
+
+override_dh_auto_build:
+	set -e; for directory in $(GMII_SUBDIRS); do \
+		dh_auto_build --buildsystem=makefile --sourcedirectory="$$directory"; \
+	done
+
+override_dh_auto_test:
+	set -e; for directory in $(GMII_SUBDIRS); do \
+		dh_auto_test --buildsystem=makefile --sourcedirectory="$$directory"; \
+	done
+
+override_dh_auto_install:
+	set -e; for directory in $(GMII_SUBDIRS); do \
+		dh_auto_install --buildsystem=makefile --sourcedirectory="$$directory" \
+			--destdir="$(CURDIR)/debian/tmp"; \
+	done

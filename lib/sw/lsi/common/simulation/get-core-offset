@@ -1,5 +1,10 @@
 #!/bin/sh -e
 #Usage: get-core-offset gmii_mux 0
+if [ "${1:-}" = --platform ]; then
+    printf '%s\n' simulation
+    exit 0
+fi
+
 CORE_NAME=$1
 CORE_INDEX=$2
 

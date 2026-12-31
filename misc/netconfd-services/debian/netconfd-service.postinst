@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ] && ! getent group netconf-socket >/dev/null; then
+    addgroup --quiet --system netconf-socket
+fi
+
+#DEBHELPER#

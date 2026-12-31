@@ -1,13 +1,36 @@
 #!/bin/sh -e
-#Usage: get-core-offset gmii_mux 0
-CORE_NAME=$1
-CORE_INDEX=$2
-result=`mktemp`
-find /proc/device-tree/ -name ${CORE_NAME}'@*' -exec basename {} \; | sed 's/.*@//g' | sort > $result
-if [ "`wc -l $result | cut -f 1 -d ' '`" -le "$CORE_INDEX" ] ; then
-    rm $result
-    exit -1
+# Usage: get-core-offset [--node] gmii_mux 0
+
+find_node() {
+    find /proc/device-tree/ -type d -name "$1@*" -printf '%f\t%p\n' |
+        LC_ALL=C sort | awk -F '\t' -v index_number="$2" 'NR == index_number + 1 { print $2 }'
+}
+
+if [ "${1:-}" = --platform ]; then
+    if grep -zFxq 'litex,gsd_orangecrab' /proc/device-tree/compatible 2>/dev/null; then
+        printf '%s\n' orangecrab
+    elif [ -n "$(find_node gmii_mux 0)" ]; then
+        printf '%s\n' ultra96
+    else
+        exit 1
+    fi
+    exit 0
 fi
-echo -n "0x"
-cat $result | head -n$(($CORE_INDEX+1)) | tail -n 1
-rm $result
+
+node_only=no
+if [ "${1:-}" = --node ]; then
+    node_only=yes
+    shift
+fi
+[ "$#" -eq 2 ] || exit 1
+case "$2" in
+    ''|*[!0-9]*) exit 1 ;;
+esac
+
+node=$(find_node "$1" "$2")
+[ -n "$node" ] || exit 1
+if [ "$node_only" = yes ]; then
+    printf '%s\n' "$node"
+else
+    printf '0x%s\n' "${node##*@}"
+fi

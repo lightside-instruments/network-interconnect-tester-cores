@@ -1,0 +1,7 @@
+netconfd-services (2.16.1) trixie; urgency=medium
+
+  * Extract the netconfd systemd units and OpenSSH configuration into
+    a separate source package for the network tester deployments.
+  * Use the existing netconf-subsystem with forced-command accounts.
+
+ -- Vladimir Vassilev <vladimir@lightside-instruments.com>  Thu, 31 Dec 2026 02:09:39 +0100
